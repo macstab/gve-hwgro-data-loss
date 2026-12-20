@@ -11,11 +11,14 @@
   bda3c8381653 (v7.4-rc5, stable 7.3.10) completes the `gso_segs` fix.
   Stable 6.18.69 (2026-12-19) carries ea4c1176871f, 0c7025fd24db and
   bda3c8381653.
-- Not yet in any published or proposed linux-gcp-7.0 package. No Launchpad bug
-  about it was found.
+- Not yet in any published or proposed linux-gcp-7.0 package. Reported to
+  Ubuntu as Launchpad bug #2193565:
+  https://bugs.launchpad.net/bugs/2193565
 - Related prior report: issue #103 of GoogleCloudPlatform/compute-virtual-ethernet-linux
-  (forwarded traffic, closed). This report describes a second failure path on
-  locally delivered traffic; see "Relation to issue #103".
+  (forwarded traffic, closed).
+  https://github.com/GoogleCloudPlatform/compute-virtual-ethernet-linux/issues/103
+  This report describes a second failure path on locally delivered traffic;
+  see "Relation to issue #103".
 
 ## Summary
 
