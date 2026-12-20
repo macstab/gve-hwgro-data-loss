@@ -160,7 +160,8 @@ reads and verifies every byte and sends a 32-byte request every 50 µs, so the
 sender's ACK number changes inside its runs of segments.
 
 To see the discard on the receiver during the load: `sudo bpftrace trim.bt`
-(Ctrl-C after the load to print). `repro/README.md` has the details.
+(Ctrl-C after the load to print). This trace, not the retransmission count, is
+the decisive check (see "Later sessions"). `repro/README.md` has the details.
 
 ## Analysing your own captures
 
@@ -207,8 +208,9 @@ follow a trimmed packet: both directions of that connection within 20 segments o
 
 ## Expected and observed
 
-Expected: no retransmissions beyond the occasional spurious one, as with
-`rx-gro-hw off`.
+Expected: no packet trimmed on the receiver, as with `rx-gro-hw off`, and so
+no retransmissions caused by a trim. (With `rx-gro-hw off` retransmissions are
+usually a handful, all spurious, but not always; see "Later sessions".)
 
 Observed, 2-second runs, 4 connections:
 
@@ -278,6 +280,51 @@ with `rx-gro-hw` off (g1): 6, of them 5 spurious. With bpftrace (b1):
 runs no byte was wrong, byte counts were equal, and the full receiver nstat
 showed no drop counter, except `TCPBacklogDrop` 65 and `PruneCalled` 1 with
 bpftrace attached.
+
+### Later sessions (validation and diagnosis)
+
+Two more sessions on new c3-standard-8 VMs, same image and kernel: a validation
+run of the published steps and a diagnosis run. 2-second runs, sender TSO/GSO
+off, `bad 0` and equal byte counts in every run.
+
+- Defaults, validation run: plain runs as printed, non-spurious 73, 84 and 221
+  (`TcpRetransSegs`/DSACK 175/102, 103/19, 223/2). Runs with `trim.bt`, the
+  tcpdump filter, the `___pskb_trim` probe or full captures: 396, 789, 616 and
+  3,321 non-spurious, each showing trims (`trim.bt`: `@hwgro_segs` only key 0,
+  92 cuts; filter: 20 packets within about 1 s; probe: 163 trims; `hole.py`:
+  353 packets longer than their IPv4 length, 268 loss holes each directly
+  after such a packet). Diagnosis run, plain: 874 and 685.
+- `rx-gro-hw off`, 54 runs, switched off by the udev rule (16 runs), the
+  systemd unit (15) or `ethtool -K` by hand (23). In the 7 runs checked by
+  trace, filter or capture analysis, including two with retransmissions,
+  nothing was trimmed: `trim.bt` printed empty maps, the filter printed
+  nothing, the probe counted 0, `rcv_len_mismatch` was 0. 42 runs had 0 to 2
+  non-spurious retransmissions; 12 had 58 to 2,119:
+
+| Switched off by | Validation | Diagnosis | Non-spurious in those runs |
+|---|---|---|---|
+| udev rule | 3 of 5 | 4 of 11 | 2,119, 92, 109; 412, 169, 58, 555 |
+| systemd unit | 0 of 3 | 2 of 12 | 184, 92 |
+| `ethtool -K` by hand | 0 of 4 | 3 of 19 | 445, 368, 139 |
+
+- In those 12 runs no drop counter was set on either VM: sender qdisc and gve
+  tx counters; receiver gve rx counters (in two of the runs also the
+  device-reported `rx_no_buffers_posted` and `rx_drops_*`); softnet; every
+  nstat counter. One run (58 non-spurious) was captured on both sides: about
+  1.55 MB of original segments are in the sender's capture and never appear in
+  the receiver's capture; the receiver first got those bytes from the
+  retransmissions. They were lost between the two capture points: in the
+  sender's virtual NIC, the network, or the receiver's device before the
+  stack. Which of these cannot be told from inside the VMs.
+- The receiver state (features, rings, channels, coalescing, RSS, IRQ
+  affinity, RPS/XPS, sysctls, qdisc layout) was identical field by field for
+  the three methods, and such runs occurred from 13 s to 119 s after boot.
+  Whether this loss also occurs with `rx-gro-hw` on is not known; there it
+  would be hidden under the trim.
+- Consequence: the retransmission count of a single run does not separate an
+  affected receiver from an unaffected one. The direct evidence is `trim.bt`
+  (`@hwgro_segs` only key 0, `___pskb_trim` called from `ip_rcv_core`) or a
+  receiver capture with packets longer than their IPv4 length.
 
 ## Evidence
 
@@ -447,12 +494,15 @@ also hit a forwarding VM; whether part of #103 is this path is not known.
 
 ## Ruled out
 
-- The network and the sender: capture and tx counters agree.
+- The network and the sender, for the trimmed segments: capture and tx
+  counters agree, and the receiver's capture holds the bytes that are then
+  trimmed.
 - The device or the receive ring losing data: the skb holds the bytes; all rx
   counters are 0.
 - The device writing a wrong length: packets delivered alone, and hardware
   aggregates with software GRO off (s1, s2), are always consistent.
-- Software GRO alone: with `rx-gro-hw off` there is no loss on c3 or c4.
+- Software GRO alone: with `rx-gro-hw off` no packet is trimmed and no
+  received packet is longer than its IPv4 length, on c3 or c4.
 - One machine type: c3 and c4 both show it.
 - An unusual sender: the kernel's default sender with TSO on shows it too.
 - Mainline v7.0 as such: it has no hardware GRO by default (source).
@@ -467,6 +517,62 @@ On a running interface the driver re-creates its queues to apply this
 (`gve_set_features()` calls `gve_adjust_config()`, v7.1 source), so expect a
 short interruption of traffic: in a test with pings every 10 ms, replies
 stopped for 88 ms when switching off and 77 ms when switching on.
+
+What the workaround does and does not do: with `rx-gro-hw off` the trimming
+stops completely; in every run checked by trace, tcpdump filter or capture
+analysis, including runs with retransmissions, `trim.bt` counted no
+hardware-merged packet and no trim, and the receiver's capture held no packet
+longer than its IPv4 length. It does not make every run free of
+retransmissions: in 12 of 54 later two-second runs with hardware GRO off, 58 to
+2,119 segments were retransmitted that the receiver had not received, with no
+drop counter set on either VM, and with every way of switching off. The one
+such run on capture places the loss between the sender's capture point and the
+receiver's ("Later sessions"). Its cause is not known, and it is not part of
+this report.
+
+`ethtool -K` does not survive a reboot, and netplan has no setting for
+`rx-gro-hw`. Either of these, as root. Both were tested on c3-standard-8 with
+7.0.0-1021-gcp and give the same state: after a reboot `ethtool -k` shows
+`rx-gro-hw: off`, and the receiver's offload, ring, queue, RSS and interrupt
+settings were identical field by field to those after `ethtool -K` by hand.
+
+Option A, a udev rule, applied when the interface appears and before it is up
+(so no queue re-creation). The file name sorts after `80-net-setup-link.rules`,
+so `$name` is the final interface name:
+
+    # /etc/udev/rules.d/81-gve-rx-gro-hw-off.rules
+    # Hardware GRO off on gve until the kernel carries ea4c1176871f (LP: #2193565)
+    ACTION=="add", SUBSYSTEM=="net", DRIVERS=="gve", RUN+="/usr/sbin/ethtool -K $name rx-gro-hw off"
+
+Option B, a boot unit that runs once the network is up (this re-creates the
+queues once during boot):
+
+    # /usr/local/sbin/gve-rx-gro-hw-off   (chmod 755)
+    #!/bin/sh
+    for dev in /sys/class/net/*; do
+        drv=$(basename "$(readlink -f "$dev/device/driver" 2>/dev/null)")
+        [ "$drv" = gve ] && /usr/sbin/ethtool -K "$(basename "$dev")" rx-gro-hw off
+    done
+    exit 0
+
+    # /etc/systemd/system/gve-rx-gro-hw-off.service
+    [Unit]
+    Description=Hardware GRO off on gve interfaces (LP: #2193565)
+    Wants=network-online.target
+    After=network-online.target
+
+    [Service]
+    Type=oneshot
+    ExecStart=/usr/local/sbin/gve-rx-gro-hw-off
+    RemainAfterExit=yes
+
+    [Install]
+    WantedBy=multi-user.target
+
+    sudo systemctl daemon-reload && sudo systemctl enable gve-rx-gro-hw-off.service
+
+Verify after a reboot: `ethtool -k "$IF" | grep rx-gro-hw` must show
+`rx-gro-hw: off`.
 
 To check whether an installed or offered kernel carries the fix (the full
 changelog belongs to the `linux-modules-*` package, built from the
@@ -518,3 +624,8 @@ and never had hardware GRO; 6.18.69 and 7.3.10 already carry the fixes;
 - IPv6, the out-of-tree driver, other distributions' GCE images: not tested.
 - Why the device delivers one segment alone just before an aggregate: device
   behaviour, legitimate in itself.
+- The cause and location of the second, uncounted loss seen with
+  `rx-gro-hw off` ("Later sessions"): unknown. The captures place it between
+  the sender's capture point and the receiver's; nothing more is known. It is
+  not part of this report's claim, and whether it also occurs with
+  `rx-gro-hw` on was not measured.

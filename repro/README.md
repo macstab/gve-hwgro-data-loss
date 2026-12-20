@@ -80,12 +80,14 @@ Sample from the clean-room run d1 (affected kernel, defaults):
   Affected: `TcpRetransSegs` from about a hundred to over a thousand, `TCPDSACKRecvSegs`
   from a few to a few hundred, leaving tens to hundreds of non-spurious retransmissions per
   2-second run (clean room: 305/2, 279/3, 825/213; validation run: 175/102, 103/19, 223/2).
-  With `rx-gro-hw off`: 0 or a few (clean room: 6 retransmitted, 5 of them spurious).
-- The count varies between runs; do two or three.
+  With `rx-gro-hw off`: usually 0 to 2 (clean room: 6 retransmitted, 5 of them spurious),
+  but in 12 of 54 later runs 58 to 2,119, from a loss that is not the trim (section 6).
+- The count varies between runs; do two or three. It is a secondary sign only: whether
+  the kernel trims is decided by section 5.
 - The receiver's drop counters stay 0: `ethtool -S`, `/proc/net/softnet_stat`, and the
   nstat IP drop and truncation counters. The kernel trims the data without counting it.
 
-## 5. See the trim (optional)
+## 5. See the trim (the decisive check)
 
 On the receiver, in a second shell, before the load:
 
@@ -110,8 +112,17 @@ traced runs with others.
 
 ## 6. Control
 
-    sudo ethtool -K "$IF" rx-gro-hw off      # on the receiver; run again
+    sudo ethtool -K "$IF" rx-gro-hw off      # on the receiver; run again, with trim.bt
     sudo ethtool -K "$IF" rx-gro-hw on       # afterwards
+
+The control is the trace: with `rx-gro-hw off`, `trim.bt` prints no `@hwgro_segs` entry
+and no `@trim_bytes` or `@trim_stack` on Ctrl-C (no hardware-merged packets, no trims), and
+a receiver capture holds no packet longer than its IPv4 length. Retransmissions usually fall
+to a handful, all spurious (0 to 2 non-spurious in 42 of 54 later runs). In about one run in
+five (12 of 54) they stayed in the tens to thousands (58 to 2,119 non-spurious), with no
+drop counter set on either VM and, where checked, nothing trimmed: a loss outside the receiver's stack whose
+cause is not known (see "Later sessions" in the top-level README). So a single run's
+retransmission count does not separate affected from unaffected; the trace does.
 
 With `sudo ethtool -K "$IF" gro off` and `rx-gro-hw` left on, no packet is trimmed, but the
 receiver counts TCP backlog drops of its own and the sender still retransmits (440 and 77
