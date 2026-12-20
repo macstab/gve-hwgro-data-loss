@@ -30,6 +30,10 @@
 - Not yet in any published or proposed linux-gcp-7.0 package. Reported to
   Ubuntu as Launchpad bug #2193565:
   https://bugs.launchpad.net/bugs/2193565
+- Write-up: the full article with the source walk-through is on Medium:
+  https://medium.com/@schnapka.christian/received-then-destroyed-ubuntus-google-cloud-kernel-silently-cuts-up-to-61-kb-off-tcp-packets-it-a99a6388ab9d
+  A shorter version is on LinkedIn:
+  https://www.linkedin.com/pulse/your-google-cloud-vm-received-tcp-data-kernel-threw-away-schnapka-4d95e
 - Related prior report: issue #103 of GoogleCloudPlatform/compute-virtual-ethernet-linux
   (forwarded traffic, closed).
   https://github.com/GoogleCloudPlatform/compute-virtual-ethernet-linux/issues/103
