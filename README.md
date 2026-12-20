@@ -58,7 +58,7 @@ receiver in the same session does.
 | Kernel | Hardware GRO | `gso_segs` set by gve | This loss | Basis |
 |---|---|---|---|---|
 | Ubuntu linux-gcp-7.0 7.0.0-1021.23~24.04.1 | on by default | no | yes | measured (this report); source: the package's diff.gz applied to mainline v7.0 leaves `gve_rx_complete_rsc()` without `gso_segs`; changelog has e637c244b954 and 3c398063ef01, not ea4c1176871f or bda3c8381653 |
-| Ubuntu linux-gcp-7.0 7.0.0-1017 to 7.0.0-1020 | on by default (changelog: the two patches first shipped in 7.0.0-1017.19~24.04.1; issue #103 shows `rx-gro-hw` on with 7.0.0-1017-gcp) | no (the fix is absent even in 7.0.0-1021) | expected, not tested | changelog, issue #103 |
+| Ubuntu linux-gcp-7.0 7.0.0-1017, -1018 and -1019 (the changelog has no -1020) | on by default (changelog: the two patches first shipped in 7.0.0-1017.19~24.04.1; issue #103 shows `rx-gro-hw` on with 7.0.0-1017-gcp) | no (the fix is absent even in 7.0.0-1021) | expected, not tested | changelog, issue #103 |
 | Ubuntu 7.0.0-1014-gcp | `rx-gro-hw: off [fixed]` (issue #103) | no | not expected (inferred: no hardware aggregates) | issue #103 |
 | Stable 6.18.55 to 6.18.68 | on by default (e637c244b954 and 3c398063ef01 backported in 6.18.55) | no | expected, not tested | source only |
 | Stable 6.18.69 | on | yes (bda3c8381653 form) | not expected | source only |
@@ -413,7 +413,7 @@ and never had hardware GRO; 6.18.69 and 7.3.10 already carry the fixes;
   at work (`gso_segs` set, no trim).
 - The shipped 7.0.0-1021 source was reconstructed from the package diff.gz on
   top of mainline v7.0; the orig tarball was not read.
-- 7.0.0-1017 to 7.0.0-1020 and stable 6.18.55 to 6.18.68: affected by source
+- 7.0.0-1017, -1018 and -1019 (the changelog has no -1020) and stable 6.18.55 to 6.18.68: affected by source
   and changelog, not tested.
 - The `rx_copybreak` case before bda3c8381653 and mainline v7.0 with LRO
   switched on: not examined.

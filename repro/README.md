@@ -64,5 +64,5 @@ to 0 or a few. With `sudo ethtool -K ens3 gro off` and `rx-gro-hw` left on, no p
 the receiver counts TCP backlog drops of its own and the sender still retransmits (440 and 77
 non-spurious in two runs); that setting is no clean control.
 
-Affected kernels: Ubuntu linux-gcp-7.0 (7.0.0-1021-gcp measured; 7.0.0-1017 to -1020 by changelog).
+Affected kernels: Ubuntu linux-gcp-7.0 (7.0.0-1021-gcp measured; 7.0.0-1017, -1018 and -1019 by changelog).
 Mainline v7.0 has no hardware GRO by default and does not show this. See the top-level README.
