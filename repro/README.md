@@ -48,8 +48,9 @@ was lost.
 
 On the affected setup, the sender shows hundreds of `TcpRetransSegs` per 2-second run that are not
 spurious: `TcpRetransSegs` less `TCPDSACKRecvSegs` (the latter is usually a
-handful, and was 213 in one run). Every drop counter on the receiver stays 0: `ethtool -S`,
-`/proc/net/softnet_stat`, and the nstat drop counters.
+handful, and was 213 in one run). The receiver's rx drop counters stay 0: `ethtool -S`,
+`/proc/net/softnet_stat`, and the nstat drop and truncation counters; the kernel trims the data
+without counting it.
 
 To see where the data goes, run `sudo bpftrace trim.bt` on the receiver in a second shell: start it
 before the load and press Ctrl-C after it to print the maps. The probes load the receiver; with them
@@ -59,4 +60,9 @@ running `TCPBacklogDrop` can be non-zero. When the bug occurs:
 - `@trim_bytes` shows ip_rcv_core cutting kilobytes off skbs.
 
 Control: `sudo ethtool -K ens3 rx-gro-hw off` on the receiver brings the non-spurious retransmissions
-to 0 or a few. So does `sudo ethtool -K ens3 gro off` with `rx-gro-hw` left on.
+to 0 or a few. With `sudo ethtool -K ens3 gro off` and `rx-gro-hw` left on, no packet is trimmed, but
+the receiver counts TCP backlog drops of its own and the sender still retransmits (440 and 77
+non-spurious in two runs); that setting is no clean control.
+
+Affected kernels: Ubuntu linux-gcp-7.0 (7.0.0-1021-gcp measured; 7.0.0-1017 to -1020 by changelog).
+Mainline v7.0 has no hardware GRO by default and does not show this. See the top-level README.

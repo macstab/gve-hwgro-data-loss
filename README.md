@@ -1,23 +1,77 @@
 # gve (DQO) with rx-gro-hw on: TCP payload silently discarded on the receiver
 
+## Status (2026-12-20)
+
+- Affected: Ubuntu's linux-gcp-7.0 package (noble), measured on 7.0.0-1021-gcp,
+  the newest published version (7.0.0-1021.23~24.04.1; nothing newer in
+  -proposed). Details under "Affected kernels".
+- Not affected by default: mainline v7.0 and linux-7.0.y, where gve advertises
+  LRO, off by default, and no hardware GRO.
+- Fixed upstream: ea4c1176871f (v7.1) closes the path described here;
+  bda3c8381653 (v7.4-rc5, stable 7.3.10) completes the `gso_segs` fix.
+  Stable 6.18.69 (2026-12-19) carries ea4c1176871f, 0c7025fd24db and
+  bda3c8381653.
+- Not yet in any published or proposed linux-gcp-7.0 package. No Launchpad bug
+  about it was found.
+- Related prior report: issue #103 of GoogleCloudPlatform/compute-virtual-ethernet-linux
+  (forwarded traffic, closed). This report describes a second failure path on
+  locally delivered traffic; see "Relation to issue #103".
+
 ## Summary
 
-On a VM with a gVNIC in the DQO queue format and hardware GRO enabled (the
-default), the receiving kernel discards TCP payload that arrived intact. The
-gve driver hands hardware-coalesced packets to GRO with `gso_segs` left at 0;
-software GRO can then merge such a packet into a single segment it is holding
-without updating the IPv4 total length, and `ip_rcv_core()` trims the merged
-skb back to that stale length. No drop counter records it. The sender repairs
-the loss by retransmission, so the application sees correct data and lower
-throughput.
+On Ubuntu's linux-gcp-7.0 kernel, on a VM with a gVNIC in the DQO queue format
+and hardware GRO enabled (the default there), the receiving kernel discards
+TCP payload it already holds. No counter records it. The sender repairs the
+loss by retransmission, so the application receives correct data. In these
+2-second runs no throughput difference was visible: affected runs moved as
+many bytes as the controls (m1 4.17 GB, o1 3.96 GB, f1 3.79 GB).
 
-Mainline commit ea4c1176871f ("gve: fix SW coalescing when hw-GRO is used",
-v7.1) sets `gso_segs`. Its message describes a performance effect only, it
-carries no `Fixes:` tag and no `Cc: stable`, and kernels built from 7.0 still
-show the loss. A receiver on a kernel that contains the fix (Ubuntu 26.10,
-7.3.0-1005-gcp) trims no packet in the same test, while a 7.0 receiver in the
-same session does. This report shows that the missing `gso_segs` loses data,
-and asks for the fix in the affected stable and distribution kernels.
+The cause, from source: the gve driver hands hardware-coalesced packets to GRO
+with `gso_segs` left at 0. When GRO holds a single segment and the next packet
+of the flow is such a hardware aggregate, `tcp_gro_receive()` merges the
+aggregate into the held segment before its flush check; the merged skb still
+counts one segment, so `gro_complete()` skips `inet_gro_complete()`, the IPv4
+total length keeps the single segment's value, and `ip_rcv_core()` trims the
+skb back to it. The trim increments no MIB counter and has no drop reason.
+Only this arrival order trims (see "Mechanism").
+
+Mainline v7.0 is not affected by default: there gve advertises `NETIF_F_LRO`,
+off by default, and has no hardware GRO. The two commits that turn hardware
+GRO on, e637c244b954 ("gve: Advertise NETIF_F_GRO_HW instead of
+NETIF_F_LRO") and 3c398063ef01 ("gve: Enable hw-gro by default if device
+supported"), first appear in mainline v7.1, in the same series as
+ea4c1176871f ("gve: fix SW coalescing when hw-GRO is used"), which sets
+`gso_segs`. Ubuntu's linux-gcp-7.0 took the first two with an upstream stable
+patchset (from 7.0.0-1017) but not ea4c1176871f, whose message describes only
+a coalescing effect and carries no `Fixes:` tag and no `Cc: stable`. Stable
+6.18.55 to 6.18.68 have the same combination.
+
+A receiver on a kernel that contains ea4c1176871f (Ubuntu 26.10,
+7.3.0-1005-gcp) trims no packet in the same test, while a 7.0.0-1021-gcp
+receiver in the same session does.
+
+## Affected kernels
+
+| Kernel | Hardware GRO | `gso_segs` set by gve | This loss | Basis |
+|---|---|---|---|---|
+| Ubuntu linux-gcp-7.0 7.0.0-1021.23~24.04.1 | on by default | no | yes | measured (this report); source: the package's diff.gz applied to mainline v7.0 leaves `gve_rx_complete_rsc()` without `gso_segs`; changelog has e637c244b954 and 3c398063ef01, not ea4c1176871f or bda3c8381653 |
+| Ubuntu linux-gcp-7.0 7.0.0-1017 to 7.0.0-1020 | on by default (changelog: the two patches first shipped in 7.0.0-1017.19~24.04.1; issue #103 shows `rx-gro-hw` on with 7.0.0-1017-gcp) | no (the fix is absent even in 7.0.0-1021) | expected, not tested | changelog, issue #103 |
+| Ubuntu 7.0.0-1014-gcp | `rx-gro-hw: off [fixed]` (issue #103) | no | not expected (inferred: no hardware aggregates) | issue #103 |
+| Stable 6.18.55 to 6.18.68 | on by default (e637c244b954 and 3c398063ef01 backported in 6.18.55) | no | expected, not tested | source only |
+| Stable 6.18.69 | on | yes (bda3c8381653 form) | not expected | source only |
+| Mainline v7.0, linux-7.0.y up to 7.0.14 (end of life) | none; LRO advertised, off by default | no | not by default; LRO switched on by hand not examined | source |
+| Mainline v7.1 to v7.4-rc7, stable 7.1.y, 7.2.y, 7.3.y | on | yes (ea4c1176871f) | not expected; measured on Ubuntu 7.3.0-1005-gcp | source; measured |
+| Stable 6.12.y (6.12.123) | none; LRO | no | not by default | source |
+
+Before bda3c8381653 (v7.1 to v7.3, 7.1.y, 7.2.y, 7.3.y before 7.3.10) a packet
+that `rx_copybreak` copied whole into the linear part still gets `gso_segs` 0
+(source; the bda3c8381653 message says so). Whether that case can trigger the
+trim was not examined.
+
+Ubuntu's linux-gcp-7.0 does not follow linux-7.0.y: its changelog lists
+upstream stable patches up to "v6.18.63, v7.3.4", so the fix is expected to
+arrive with the patchsets for v6.18.69 or v7.3.10. Patchset bugs for v6.18.67
+and v6.18.68 exist; none for v6.18.69 or v7.3.10 was found.
 
 ## Environment
 
@@ -102,23 +156,48 @@ Observed, 2-second runs, 4 connections:
 
 Rows m1 to s2 use 7.0.0-1021-gcp on both ends. In the control session the
 sender is the same for all rows, and the runs were taken in the order o1, o2,
-f1, f2, f3, fg1, ft1, ot1. The f runs show 2 to 4 holes each in the receiver's
-capture; all are reordering, filled by the late original, not loss.
+f1, f2, f3, fg1, ft1, ot1 (the order of the successful runs: first attempts at
+f1, f2 and f3 moved no data and were rerun). The f runs show 2 to 4 holes each
+in the receiver's capture and none is loss: 8 are reordering, filled by the
+late original, and one in f1 does not start on a sender segment boundary and
+is not classified (fg1: 1 reordering, 2 not classified).
 
-In every run sent bytes equal received bytes and no byte is wrong. Every drop
-counter on the receiver stays 0: `ethtool -S` (device and per queue),
-`/proc/net/softnet_stat`, nstat, except the TCP backlog drops noted for s1,
-s2, f1 to f3 and o2; the bpftrace probes can add such drops too. The retransmissions of s1 and s2 are a different matter: with software GRO off the receiver's CPU saturates and TCP
-counts those drops itself (`TCPBacklogDrop` 126 and 13).
+In every run except m2 sent bytes equal received bytes; in every run no byte
+is wrong. For m2 the sender's log is empty, so sent bytes cannot be compared
+(the receiver read about 0.7 s of data, 13,837 requests). The receiver's rx
+drop counters stay 0: `ethtool -S` (device and per queue),
+`/proc/net/softnet_stat`, and the recorded nstat counters, except the TCP
+backlog drops noted for s1, s2, f1 to f3 and o2; the bpftrace probes can add
+such drops too. In these two sessions the receiver's nstat output was
+filtered, so `IpInDiscards`, `IpExtInTruncatedPkts` and `IpInHdrErrors` were
+not recorded; the clean-room runs below record the full nstat, and none of
+these is non-zero there. By source the trim increments no counter in any case
+(see "Mechanism").
+
+The retransmissions of s1 and s2 (440 and 77 non-spurious) are a different
+matter: with software GRO off no packet is trimmed, and TCP counts drops
+itself (`TCPBacklogDrop` 126 and 13). The cause of those backlog drops, for
+example CPU load, was not measured.
 
 The non-spurious retransmissions of f1 to f3 (414, 92 and 138) are likewise
 counted on the receiver: `TCPBacklogDrop` 9, 2 and 3 (`PruneCalled` 102, 30
 and 6), with the receive capture running. With the fix the device aggregates
-reach software GRO with `gso_segs` around 45 and are merged into larger skbs,
-so one backlog drop costs about 45 segments, which agrees with those counts;
-this attribution is arithmetic, not traced per segment. Without the capture
-(ft1) the fixed receiver retransmits 4 segments, all spurious. The affected
-receiver also counted `TCPBacklogDrop` 21 in o2, on top of its 49 holes.
+reach software GRO with `gso_segs` around 45; at 45 × 1408 = 63,360 bytes they
+cannot grow further under the 64 KB GRO limit, so one backlog drop of such an
+skb costs about 45 segments, which agrees with those counts (46 per drop in
+each run); this attribution is arithmetic, not traced per segment. Without the
+capture (ft1) the fixed receiver retransmits 4 segments, all spurious. The
+affected receiver also counted `TCPBacklogDrop` 21 in o2, on top of its 49
+holes.
+
+Clean-room check: two new c3-standard-8 VMs, same image and kernel, following
+`repro/README.md` only. With `rx-gro-hw` on, runs d1 to d3: `TcpRetransSegs`
+305, 279 and 825, of them spurious 2, 3 and 213 (non-spurious 303, 276, 612);
+with `rx-gro-hw` off (g1): 6, of them 5 spurious. With bpftrace (b1):
+`@hwgro_segs` only key 0 (60,138 packets), 36 trims of 1 KB to 64 KB. In all
+runs no byte was wrong, byte counts were equal, and the full receiver nstat
+showed no drop counter, except `TCPBacklogDrop` 65 and `PruneCalled` 1 with
+bpftrace attached.
 
 ## Evidence
 
@@ -128,15 +207,28 @@ delta within the 4 to 9 packets of the ssh session; tx drops, tx timeouts and
 capture drops are 0.
 
 **The receiver had the bytes and cut them off.** In the receiver's capture
-every hole directly follows a packet whose real length exceeds the length its
-IPv4 header states (for example 25396 bytes against 1460), and the excess
-covers the hole exactly. All 98 holes of run m1 have this form. bpftrace on the
-receiver (`evidence/trace-7.0-first-session.txt`, run b1):
+every loss hole directly follows a packet whose real length exceeds the length
+its IPv4 header states (for example 25396 bytes against 1460), and the excess
+covers the hole exactly. All 98 loss holes of run m1 have this form (its 99th
+hole is reordering; such reordering holes, up to 4 per run, occur with
+`rx-gro-hw` on and off and follow no such packet). bpftrace on the receiver
+(`evidence/trace-7.0-first-session.txt`, run b1):
 
 - `gso_segs` of hardware-coalesced packets entering `inet_gro_receive`: 0 for
   all 153,860;
 - `___pskb_trim` called 4160 times from `ip_rcv_core`, equal to the 4160
   trimmed packets in that run's capture, cutting 1 KB to 64 KB each.
+
+**The shipped 7.0 source lacks the fix.** The linux-gcp-7.0
+7.0.0-1021.23~24.04.1 diff.gz, applied to mainline v7.0 (the orig tarball was
+not downloaded), changes gve to advertise `NETIF_F_GRO_HW` and enable it by
+default, and leaves `gve_rx_complete_rsc()` in
+drivers/net/ethernet/google/gve/gve_rx_dqo.c as in v7.0: it sets `gso_type`
+and `gso_size` only. The package changelog lists "gve: Advertise
+NETIF_F_GRO_HW instead of NETIF_F_LRO" and "gve: Enable hw-gro by default if
+device supported" under "Resolute update: upstream stable patchset
+2026-10-07 (LP: #2169900)", and neither "gve: fix SW coalescing when hw-GRO
+is used" nor "gve: fix checksum state and gso_segs of HW-GRO packets".
 
 **A kernel with the fix does not trim.** The fixed receiver's kernel contains
 ea4c1176871f: `gve_rx_complete_rsc()` in drivers/net/ethernet/google/gve/gve_rx_dqo.c
@@ -156,14 +248,18 @@ does not (`evidence/source-7.0-receiver.txt`). It does not import
   receiver, run ot1: `gso_segs` 0 for all 76,020, `___pskb_trim` called 518
   times.
 - In the captures of f1 to f3 no packet is longer than its IPv4 length and no
-  hole is loss; o1 and o2 show 157 and 59 such packets and 131 and 49 holes,
-  each directly after one of them, as in the first session.
+  hole is loss; o1 and o2 show 157 and 59 such packets and 131 and 49 loss
+  holes, each directly after one of them, as in the first session.
 
 **Three holes in full** (`evidence/holes-in-full.txt`). Each
-has the same shape: a PSH segment ends a run; two segments follow back to back,
-the second with a new ACK number, and the device delivers each alone; the rest
-of the run arrives as one hardware aggregate, which software GRO merges into
-the second segment and `ip_rcv_core` then cuts off.
+has the same shape: a PSH segment ends a run; two segments follow (12, 34 and
+38 µs apart on the sender in the three cases), the second with a new ACK
+number, and the device delivers each alone; the rest of the run arrives as one
+hardware aggregate, which software GRO merges into the second segment and
+`ip_rcv_core` then cuts off. Every missing sequence number was sent once as
+original (contiguous IP IDs) and again later as a retransmission with new IP
+IDs. In hole 3 the retransmission that fills the hole was itself trimmed, so
+part of it was sent three times.
 
 | Hole | Segments | Packet before the hole, on the receiver |
 |---|---|---|
@@ -176,70 +272,148 @@ segment:
 
 | Condition | Share trimmed |
 |---|---|
-| Preceding segment carried PSH | 0 of 240,295 |
+| Preceding segment carried PSH (m1, m2, b1, c4m) | 1 of 240,296 |
 | Preceding segment without PSH, c3 | 19% (m1), 13% (m2) |
 | Preceding segment without PSH, c4 | 1.0% |
-| Gap to the preceding segment under 2 µs | 2.7% |
-| 2 to 20 µs | 1.1% |
-| 20 to 200 µs | 0.12% |
-| 200 µs or more | 0% |
+| Gap to the preceding segment under 2 µs (m1) | 2.7% |
+| 2 to 20 µs (m1) | 1.1% |
+| 20 to 200 µs (m1) | 0.12% |
+| 200 µs or more (m1) | 0% |
 
 A changed ACK number, window or timestamp value inside a run raises the rate
-but is not needed: run n1 has none and still loses 693 segments.
+but is not needed: in run n1 no ACK number or window changes inside a run
+(timestamp values still change, in about 8,000 segment pairs), all 17 of its
+losses follow a segment with no field changed, and it still loses 693
+segments.
+
+The PSH row agrees with the mechanism (inferred): `tcp_gro_receive()`
+completes a segment that carries PSH at once instead of holding it, so no
+held single segment is there for the next aggregate to merge into.
 
 ## Mechanism
 
-`gve_rx_complete_rsc()` in 7.0 sets `gso_type` and `gso_size` of a
-hardware-coalesced skb and leaves `gso_segs` at 0. GRO takes its segment count
-for such a packet from `gso_segs` (`NAPI_GRO_CB(skb)->count =
-skb_shinfo(skb)->gso_segs`). Merged into a held single segment, the result
-still counts one segment, so GRO completes it as a single packet and does not
-rewrite the IPv4 total length. `ip_rcv_core()` then trims the skb to that
-length.
+From source, mainline v7.0 files; the functions in net/ named here are
+identical in v7.0 and v7.3.
 
-The last two sentences are inferred from the source and agree with the trace;
-the trace shows the `gso_segs` value and the trim, not the merge itself.
+1. `gve_rx_complete_rsc()` (drivers/net/ethernet/google/gve/gve_rx_dqo.c)
+   sets `gso_type` and `gso_size = rsc_seg_len` of a hardware-coalesced skb
+   and leaves `gso_segs` at 0. The device writes the aggregate's full length
+   into its IPv4 header (`inet_gro_receive()` in net/ipv4/af_inet.c flushes
+   any packet whose total length differs from its GRO length; in s1 and s2,
+   with software GRO off, no hardware aggregate has a wrong length).
+2. `dev_gro_receive()` (net/core/gro.c) takes the segment count of a GSO
+   packet from it: `NAPI_GRO_CB(skb)->count = skb_shinfo(skb)->gso_segs`, so 0.
+3. Arrival order: GRO holds a single segment of the flow (count 1,
+   `gso_size` = its payload); the next packet is a hardware aggregate that
+   continues it. `tcp_gro_receive()` (net/ipv4/tcp_offload.c) finds flags,
+   ACK number, options, IP ID, `gso_size` and sequence compatible and calls
+   `skb_gro_receive()` (net/core/gro.c), which adds the aggregate's count, 0,
+   to the held packet's: the held packet now carries the aggregate's bytes and
+   still counts 1.
+4. Only after the merge `tcp_gro_receive()` evaluates
+   `flush = len != NAPI_GRO_CB(skb)->count * skb_shinfo(skb)->gso_size`;
+   with count 0 this is true, so the held packet is completed at once.
+5. `gro_complete()` (net/core/gro.c): `if (NAPI_GRO_CB(skb)->count == 1)` it
+   clears `gso_size` and skips the protocol handlers, so
+   `inet_gro_complete()` (net/ipv4/af_inet.c), which would set the IPv4 total
+   length to the skb length, does not run. The header keeps the single
+   segment's total length (1460).
+6. `ip_rcv_core()` (net/ipv4/ip_input.c) counts only a packet shorter than
+   its total length (`IPSTATS_MIB_INTRUNCATEDPKTS`); a longer one is trimmed
+   with `pskb_trim_rcsum()`. No MIB counter and no drop reason; for page
+   fragments `___pskb_trim()` (net/core/skbuff.c) only releases the pages, so
+   no `kfree_skb` event either.
+
+Other orders do not trim: an aggregate with `gso_segs` 0 that finds no packet
+to merge into is completed at once (step 4) and is never held; a held packet
+that already counts 2 or more keeps a count of 2 or more and goes through
+`inet_gro_complete()`. ea4c1176871f sets `gso_segs` to the number of segments,
+so the merged packet counts 1 + N and its total length is rewritten. The
+commit's message ("prevents further coalescing ... marks the SKB for flush")
+describes the case without a held packet; the merge in step 3 happens before
+the flush decision in step 4, whose only effect then is to complete the held
+packet at once. Both statements hold.
+
+The measurements agree: the trimmed packet carries a single segment's IPv4
+length, the excess equals the hole, and the trace shows `gso_segs` 0 and
+`___pskb_trim` called from `ip_rcv_core` as often as the capture shows
+over-long packets. The trace does not show the merge itself.
+
+## Relation to issue #103
+
+Issue #103 of GoogleCloudPlatform/compute-virtual-ethernet-linux (opened and
+closed 2026-11-14) reports that with `rx-gro-hw` on, Ubuntu 24.04 with
+7.0.0-1017-gcp silently drops forwarded TCP segments, and that
+`ethtool -K ens3 rx-gro-hw off` fixes it. The maintainers attribute it to the
+checksum state of hardware-GRO packets: when such packets are resegmented for
+forwarding, the segments leave with bad TCP checksums and are dropped
+downstream. They point to bda3c8381653 and said they are working on clean
+backports.
+
+This report concerns locally delivered traffic: any TCP receiver on a gVNIC
+(DQO) with these kernels can be hit, not only routers and NAT gateways. Nothing is resegmented:
+the receiving host itself cuts the payload off in `ip_rcv_core()`, through the
+missing `gso_segs`, before TCP sees it. Same driver code, same kernels, same
+workaround; a different failure path. The commit that closes it is
+ea4c1176871f, which is not marked as a fix. No public statement of this path
+was found (GitHub issues of that repository, the netdev threads of both
+series, Launchpad; the lore full-text search could not be run).
 
 ## Ruled out
 
 - The network and the sender: capture and tx counters agree.
 - The device or the receive ring losing data: the skb holds the bytes; all rx
   counters are 0.
-- The device writing a wrong length: packets delivered alone are always
-  consistent.
+- The device writing a wrong length: packets delivered alone, and hardware
+  aggregates with software GRO off (s1, s2), are always consistent.
 - Software GRO alone: with `rx-gro-hw off` there is no loss on c3 or c4.
 - One machine type: c3 and c4 both show it.
 - An unusual sender: the kernel's default sender with TSO on shows it too.
-- Issue #103 of GoogleCloudPlatform/compute-virtual-ethernet-linux: that is
-  forwarded traffic dropped for its checksum state, a different symptom.
+- Mainline v7.0 as such: it has no hardware GRO by default (source).
+- The forwarding problem of issue #103: no forwarding takes place in these
+  tests (see "Relation to issue #103").
 
 ## Workaround
 
 On the receiver: `ethtool -K <if> rx-gro-hw off`.
 
 A sender can avoid most of it by setting PSH on the last segment of every
-burst; no packet following a PSH segment was trimmed.
+burst: in these runs 1 of 240,296 multi-segment packets that followed a PSH
+segment was trimmed.
 
 ## Request
 
-- Backport ea4c1176871f, or bda3c8381653 ("gve: fix checksum state and
-  gso_segs of HW-GRO packets", tagged for stable), to the kernels that carry
-  e637c244b954 ("gve: Advertise NETIF_F_GRO_HW instead of NETIF_F_LRO"),
-  including linux-gcp 7.0.
-- Record that the missing `gso_segs` causes loss of received data, not only
-  less coalescing.
+To the Ubuntu kernel team, for linux-gcp-7.0 (and any other Ubuntu kernel that
+carries e637c244b954 and 3c398063ef01):
+
+- Pick ea4c1176871f ("gve: fix SW coalescing when hw-GRO is used"),
+  0c7025fd24db ("gve: pull network headers into skb linear part") and
+  bda3c8381653 ("gve: fix checksum state and gso_segs of HW-GRO packets"), as
+  stable 6.18.69 did, if possible ahead of the routine stable patchset.
+  bda3c8381653 is written on top of the other two and does not replace
+  ea4c1176871f.
+- Record ea4c1176871f as a fix for loss of received data, not only for less
+  coalescing, so that it is not dropped from backports for want of a `Fixes:`
+  tag.
+
+No request goes to the kernel.org stable trees: linux-7.0.y ended at 7.0.14
+and never had hardware GRO; 6.18.69 and 7.3.10 already carry the fixes;
+6.12.y has no hardware GRO.
 
 ## Not proven
 
-- That the source of 7.0.0-1021-gcp lacks ea4c1176871f: inferred from
-  `gso_segs == 0` on every hardware-coalesced packet, from its `gve.ko` not
-  importing `eth_get_headlen`, and from mainline 7.0; the package source was
-  not read.
 - That the fix removes the loss on 7.0 itself: ea4c1176871f was tested only as
   part of 7.3.0-1005-gcp (Ubuntu 26.10), where the loss is gone; a 7.0 kernel
   with the backport, and bda3c8381653, were not tested.
-- That the commit alone removes the loss: 7.3 differs from 7.0 in more than
-  gve. The trace shows the driver change at work (`gso_segs` set, no trim).
-- IPv6, other kernel versions, the out-of-tree driver: not tested.
+- That the commit alone removes the loss: by source it closes the path above,
+  but 7.3 differs from 7.0 in more than gve. The trace shows the driver change
+  at work (`gso_segs` set, no trim).
+- The shipped 7.0.0-1021 source was reconstructed from the package diff.gz on
+  top of mainline v7.0; the orig tarball was not read.
+- 7.0.0-1017 to 7.0.0-1020 and stable 6.18.55 to 6.18.68: affected by source
+  and changelog, not tested.
+- The `rx_copybreak` case before bda3c8381653 and mainline v7.0 with LRO
+  switched on: not examined.
+- IPv6, the out-of-tree driver, other distributions' GCE images: not tested.
 - Why the device delivers one segment alone just before an aggregate: device
   behaviour, legitimate in itself.
