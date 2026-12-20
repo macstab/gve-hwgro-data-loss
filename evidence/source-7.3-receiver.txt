@@ -1,0 +1,65 @@
+== running: 7.3.0-1005-gcp Ubuntu 7.3.0-1005.5-gcp 7.3.1
+== source package (newest in archive): linux-gcp_7.3.0-1008.8.dsc
+== linux-7.3/drivers/net/ethernet/google/gve/gve_rx_dqo.c (from linux-gcp_7.3.0.orig.tar.gz), gve_rx_complete_rsc:
+       1	static int gve_rx_complete_rsc(struct sk_buff *skb,
+       2				       const struct gve_rx_compl_desc_dqo *desc,
+       3				       struct gve_ptype ptype)
+       4	{
+       5		struct skb_shared_info *shinfo = skb_shinfo(skb);
+       6		int rsc_segments, rsc_seg_len, hdr_len;
+       7		skb_frag_t *frag;
+       8		void *va;
+       9	
+      10		/* HW-GRO only coalesces TCP. */
+      11		if (ptype.l4_type != GVE_L4_TYPE_TCP)
+      12			return -EINVAL;
+      13	
+      14		rsc_seg_len = le16_to_cpu(desc->rsc_seg_len);
+      15		if (!rsc_seg_len)
+      16			return 0;
+      17	
+      18		switch (ptype.l3_type) {
+      19		case GVE_L3_TYPE_IPV4:
+      20			shinfo->gso_type = SKB_GSO_TCPV4;
+      21			break;
+      22		case GVE_L3_TYPE_IPV6:
+      23			shinfo->gso_type = SKB_GSO_TCPV6;
+      24			break;
+      25		default:
+      26			return -EINVAL;
+      27		}
+      28	
+      29		if (skb_headlen(skb)) {
+      30			/* With header-split, payload is in the non-linear part */
+      31			rsc_segments = DIV_ROUND_UP(skb->data_len, rsc_seg_len);
+      32		} else {
+      33			/* HW-GRO packets are guaranteed to have complete TCP/IP
+      34			 * headers in frag[0] when header-split is not enabled.
+      35			 */
+      36			frag = &skb_shinfo(skb)->frags[0];
+      37			va = skb_frag_address(frag);
+      38			hdr_len =
+      39				eth_get_headlen(skb->dev, va, skb_frag_size(frag));
+      40			rsc_segments = DIV_ROUND_UP(skb->len - hdr_len, rsc_seg_len);
+      41			skb_copy_to_linear_data(skb, va, hdr_len);
+      42			skb_frag_size_sub(frag, hdr_len);
+      43			/* Verify we didn't empty the fragment completely as that could
+      44			 * otherwise lead to page leaks.
+      45			 */
+      46			DEBUG_NET_WARN_ON_ONCE(!skb_frag_size(frag));
+      47			skb_frag_off_add(frag, hdr_len);
+      48			skb->data_len -= hdr_len;
+      49			skb->tail += hdr_len;
+      50		}
+      51		shinfo->gso_size = rsc_seg_len;
+      52		shinfo->gso_segs = rsc_segments;
+      53	
+      54		return 0;
+      55	}
+   starts at line 1003
+== files under drivers/net/ethernet/google/gve changed by the Ubuntu diff:
+drivers/net/ethernet/google/gve/gve_flow_rule.c
+== undefined symbols of the running gve.ko (gro/headlen):
+                 U eth_get_headlen
+                 U gro_receive_skb
+                 U napi_gro_frags

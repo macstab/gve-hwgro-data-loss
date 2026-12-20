@@ -1,0 +1,46 @@
+Attaching 2 probes...
+
+
+@hwgro_len: 
+[512, 1K)           2075 |@@                                                  |
+[1K, 2K)           29746 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@                  |
+[2K, 4K)           13286 |@@@@@@@@@@@@@@@                                     |
+[4K, 8K)           19740 |@@@@@@@@@@@@@@@@@@@@@@@                             |
+[8K, 16K)          23033 |@@@@@@@@@@@@@@@@@@@@@@@@@@                          |
+[16K, 32K)         21618 |@@@@@@@@@@@@@@@@@@@@@@@@@                           |
+[32K, 64K)         44362 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+
+@hwgro_segs[0]: 153860
+@trim_bytes: 
+[1K, 2K)             898 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@          |
+[2K, 4K)             573 |@@@@@@@@@@@@@@@@@@@@@@@@@@@                         |
+[4K, 8K)            1092 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[8K, 16K)            995 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@     |
+[16K, 32K)           445 |@@@@@@@@@@@@@@@@@@@@@                               |
+[32K, 64K)           157 |@@@@@@@                                             |
+
+@trim_calls: 4160
+@trim_stack[
+    ___pskb_trim+1
+    ip_rcv_core+829
+    ip_list_rcv+213
+    __netif_receive_skb_list_core+734
+    netif_receive_skb_list_internal+574
+    gro_complete.constprop.0+383
+]: 13
+@trim_stack[
+    ___pskb_trim+1
+    ip_rcv_core+829
+    ip_list_rcv+213
+    __netif_receive_skb_list_core+734
+    netif_receive_skb_list_internal+574
+    napi_gro_frags+438
+]: 38
+@trim_stack[
+    ___pskb_trim+1
+    ip_rcv_core+829
+    ip_list_rcv+213
+    __netif_receive_skb_list_core+734
+    netif_receive_skb_list_internal+574
+    napi_complete_done+125
+]: 4109

@@ -1,0 +1,3 @@
+== 7.0.0-1021-gcp gve.ko undefined symbols (gro/headlen):
+                 U gro_receive_skb
+                 U napi_gro_frags

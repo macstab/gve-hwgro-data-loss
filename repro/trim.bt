@@ -1,0 +1,18 @@
+// trim.bt - run on the receiver during the load: sudo bpftrace trim.bt   (Ctrl-C to print)
+// @hwgro_segs: gso_segs of hardware-coalesced (gso_size != 0) packets as they enter inet_gro_receive.
+// @trim_bytes: bytes that ___pskb_trim cuts off (ip_rcv_core trims an skb to the IPv4 total length).
+kprobe:inet_gro_receive
+{
+	$skb = (struct sk_buff *)arg1;
+	$sh = (struct skb_shared_info *)($skb->head + $skb->end);
+	if ($sh->gso_size > 0) {
+		@hwgro_segs[$sh->gso_segs] = count();
+	}
+}
+
+kprobe:___pskb_trim
+{
+	$skb = (struct sk_buff *)arg0;
+	@trim_bytes = hist($skb->len - arg1);
+	@trim_stack[kstack(6)] = count();
+}

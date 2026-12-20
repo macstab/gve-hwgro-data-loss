@@ -1,0 +1,77 @@
+== example 1: connection peer port 48894, hole [746851305, 746875241) = 23936 bytes, 17 segments
+ sender capture (originals around the hole; * = missing at receiver):
+         -53.9us seq=746845673  len=1408  .   id=24588 ack=1260959483 win=64    tsval=2474537371
+         -52.9us seq=746847081  len=1408  P.  id=24589 ack=1260959483 win=64    tsval=2474537371
+         -11.9us seq=746848489  len=1408  .   id=24590 ack=1260959483 win=64    tsval=2474537371
+          +0.0us seq=746849897  len=1408  .   id=24591 ack=1260959515 win=64    tsval=2474537371
+  *       +0.0us seq=746851305  len=1408  .   id=24592 ack=1260959515 win=64    tsval=2474537371
+  *       +2.1us seq=746852713  len=1408  .   id=24593 ack=1260959515 win=64    tsval=2474537371
+  ...   (14 more missing segments)
+  *      +19.1us seq=746873833  len=1408  .   id=24608 ack=1260959515 win=64    tsval=2474537371
+         +19.1us seq=746875241  len=1408  P.  id=24609 ack=1260959515 win=64    tsval=2474537371
+         +20.0us seq=746876649  len=1408  .   id=24610 ack=1260959515 win=64    tsval=2474537371
+         +20.0us seq=746878057  len=1408  .   id=24611 ack=1260959515 win=64    tsval=2474537371
+ sender retransmissions of the missing bytes (first, last of 17):
+  R     +139.0us seq=746851305  len=1408  .   id=24646 ack=1260959579 win=64    tsval=2474537371
+  R     +170.0us seq=746873833  len=1408  P.  id=24662 ack=1260959611 win=64    tsval=2474537371
+ receiver capture (packets around the hole, times relative to the packet after the hole):
+         -83.0us seq=746830185  len=16896 .   id=24577 ack=1260959483 win=64    tsval=2474537371
+         -83.0us seq=746847081  len=1408  P.  id=24589 ack=1260959483 win=64    tsval=2474537371
+          -1.0us seq=746848489  len=1408  .   id=24590 ack=1260959483 win=64    tsval=2474537371
+  <       -1.0us seq=746849897  len=1408  .   id=24591 ack=1260959515 win=64    tsval=2474537371 SKBLEN=25396!=1460
+  >       +0.0us seq=746875241  len=1408  P.  id=24609 ack=1260959515 win=64    tsval=2474537371
+          +0.0us seq=746876649  len=5632  .   id=24610 ack=1260959515 win=64    tsval=2474537371
+         +12.9us seq=746882281  len=1408  P.  id=24614 ack=1260959515 win=64    tsval=2474537371
+ receiver: first fill of the hole:
+  F     +114.0us seq=746851305  len=5632  .   id=24646 ack=1260959579 win=64    tsval=2474537371
+== example 2: connection peer port 48894, hole [747375337, 747399273) = 23936 bytes, 17 segments
+ sender capture (originals around the hole; * = missing at receiver):
+         -37.9us seq=747369705  len=1408  .   id=24979 ack=1260960091 win=64    tsval=2474537372
+         -37.9us seq=747371113  len=1408  P.  id=24980 ack=1260960091 win=64    tsval=2474537372
+         -35.0us seq=747372521  len=1408  .   id=24981 ack=1260960091 win=64    tsval=2474537372
+          -1.0us seq=747373929  len=1408  .   id=24982 ack=1260960123 win=64    tsval=2474537372
+  *       +0.0us seq=747375337  len=1408  .   id=24983 ack=1260960123 win=64    tsval=2474537372
+  *       +3.1us seq=747376745  len=1408  .   id=24984 ack=1260960123 win=64    tsval=2474537372
+  ...   (14 more missing segments)
+  *      +26.0us seq=747397865  len=1408  .   id=24999 ack=1260960123 win=64    tsval=2474537372
+         +26.9us seq=747399273  len=1408  P.  id=25000 ack=1260960123 win=64    tsval=2474537372
+         +54.1us seq=747400681  len=1408  .   id=25001 ack=1260960155 win=64    tsval=2474537372
+         +54.1us seq=747402089  len=1408  .   id=25002 ack=1260960155 win=64    tsval=2474537372
+ sender retransmissions of the missing bytes (first, last of 17):
+  R     +123.0us seq=747375337  len=1408  .   id=25023 ack=1260960219 win=64    tsval=2474537372
+  R     +134.0us seq=747397865  len=1408  P.  id=25039 ack=1260960219 win=64    tsval=2474537372
+ receiver capture (packets around the hole, times relative to the packet after the hole):
+         -58.9us seq=747371113  len=1408  P.  id=24980 ack=1260960091 win=64    tsval=2474537372
+          +0.0us seq=747372521  len=1408  .   id=24981 ack=1260960091 win=64    tsval=2474537372
+  <       +0.0us seq=747373929  len=1408  .   id=24982 ack=1260960123 win=64    tsval=2474537372 SKBLEN=25396!=1460
+  >       +0.0us seq=747399273  len=1408  P.  id=25000 ack=1260960123 win=64    tsval=2474537372
+         +37.9us seq=747400681  len=28160 .   id=25001 ack=1260960155 win=64    tsval=2474537372
+        +107.0us seq=747375337  len=22528 .   id=25023 ack=1260960219 win=64    tsval=2474537372
+ receiver: first fill of the hole:
+  F     +107.0us seq=747375337  len=22528 .   id=25023 ack=1260960219 win=64    tsval=2474537372
+== example 3: connection peer port 48894, hole [747437289, 747449961) = 12672 bytes, 9 segments
+ sender capture (originals around the hole; * = missing at receiver):
+         -49.8us seq=747431657  len=1408  .   id=25041 ack=1260960219 win=64    tsval=2474537372
+         -49.8us seq=747433065  len=1408  P.  id=25042 ack=1260960219 win=64    tsval=2474537372
+         -39.8us seq=747434473  len=1408  .   id=25043 ack=1260960219 win=64    tsval=2474537372
+          -1.9us seq=747435881  len=1408  .   id=25044 ack=1260960251 win=64    tsval=2474537372
+  *       +0.0us seq=747437289  len=1408  .   id=25045 ack=1260960251 win=64    tsval=2474537372
+  *       +3.1us seq=747438697  len=1408  .   id=25046 ack=1260960251 win=64    tsval=2474537372
+  ...   (6 more missing segments)
+  *      +13.1us seq=747448553  len=1408  .   id=25053 ack=1260960251 win=64    tsval=2474537372
+         +15.0us seq=747449961  len=1408  P.  id=25054 ack=1260960251 win=64    tsval=2474537372
+         +19.1us seq=747451369  len=1408  .   id=25055 ack=1260960251 win=64    tsval=2474537372
+         +21.2us seq=747452777  len=1408  .   id=25056 ack=1260960251 win=64    tsval=2474537372
+ sender retransmissions of the missing bytes (first, last of 9):
+  R      +91.1us seq=747437289  len=1408  .   id=25075 ack=1260960315 win=64    tsval=2474537372
+  R     +122.1us seq=747448553  len=1408  P.  id=25083 ack=1260960315 win=64    tsval=2474537372
+ receiver capture (packets around the hole, times relative to the packet after the hole):
+         -65.1us seq=747430249  len=2816  .   id=25040 ack=1260960219 win=64    tsval=2474537372
+         -65.1us seq=747433065  len=1408  P.  id=25042 ack=1260960219 win=64    tsval=2474537372
+         -11.0us seq=747434473  len=1408  .   id=25043 ack=1260960219 win=64    tsval=2474537372
+  <      -11.0us seq=747435881  len=1408  .   id=25044 ack=1260960251 win=64    tsval=2474537372 SKBLEN=14132!=1460
+  >       +0.0us seq=747449961  len=1408  P.  id=25054 ack=1260960251 win=64    tsval=2474537372
+          +0.0us seq=747451369  len=7040  .   id=25055 ack=1260960251 win=64    tsval=2474537372
+          +0.0us seq=747458409  len=1408  P.  id=25060 ack=1260960251 win=64    tsval=2474537372
+ receiver: first fill of the hole:
+  F      +76.1us seq=747437289  len=1408  .   id=25075 ack=1260960315 win=64    tsval=2474537372 SKBLEN=5684!=1460
