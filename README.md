@@ -15,6 +15,8 @@
   see "Workaround").
 - **Reproduce:** `repro/README.md` (two VMs, about 15 minutes, 2-second load).
 - **Track the fix:** https://bugs.launchpad.net/bugs/2193565
+- **Read the full article:** [Received, then destroyed: Ubuntu's Google Cloud kernel silently cuts up to 61 KB off TCP packets it already holds](https://medium.com/@schnapka.christian/received-then-destroyed-ubuntus-google-cloud-kernel-silently-cuts-up-to-61-kb-off-tcp-packets-it-a99a6388ab9d)
+  (Medium), or the [shorter version on LinkedIn](https://www.linkedin.com/pulse/your-google-cloud-vm-received-tcp-data-kernel-threw-away-schnapka-4d95e).
 
 ## Status (2026-12-20)
 
