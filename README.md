@@ -1,5 +1,21 @@
 # gve (DQO) with rx-gro-hw on: TCP payload silently discarded on the receiver
 
+## Start here
+
+- **Am I affected?** On the receiving VM:
+
+      IF=$(ip route show default | awk '{print $5; exit}')
+      ethtool -i "$IF" | grep '^driver'      # driver: gve
+      ethtool -k "$IF" | grep rx-gro-hw      # rx-gro-hw: on   (not "[fixed]")
+      cat /proc/version_signature            # Ubuntu 7.0.0-10xx.*-gcp
+
+  All three as shown, on a `linux-gcp-7.0` kernel whose changelog lacks
+  "gve: fix SW coalescing when hw-GRO is used": affected.
+- **Workaround:** `sudo ethtool -K "$IF" rx-gro-hw off` (not persistent across reboots;
+  see "Workaround").
+- **Reproduce:** `repro/README.md` (two VMs, about 15 minutes, 2-second load).
+- **Track the fix:** https://bugs.launchpad.net/bugs/2193565
+
 ## Status (2026-12-20)
 
 - Affected: Ubuntu's linux-gcp-7.0 package (noble), measured on 7.0.0-1021-gcp,
@@ -19,6 +35,23 @@
   https://github.com/GoogleCloudPlatform/compute-virtual-ethernet-linux/issues/103
   This report describes a second failure path on locally delivered traffic;
   see "Relation to issue #103".
+
+## Files
+
+| Path | What it is |
+|---|---|
+| `README.md` | This report: affected kernels, all runs, evidence, mechanism, not proven |
+| `repro/rsc_send.c` | Sender: serves N-second byte streams with `MSG_MORE` on a port until Ctrl-C |
+| `repro/rsc_recv.c` | Receiver: opens C connections, verifies every byte, sends a 32-byte request every I µs |
+| `repro/trim.bt` | bpftrace: `gso_segs` of hardware-merged packets, and what `___pskb_trim` cuts, with stack |
+| `repro/README.md` | Step-by-step reproduction, expected output, cleanup |
+| `evidence/trace-7.0-first-session.txt` | bpftrace output of run b1 (153,860 packets with `gso_segs` 0, 4,160 trims) |
+| `evidence/holes-in-full.txt` | Three loss holes: sender and receiver packets around each |
+| `evidence/source-7.0-receiver.txt`, `evidence/source-7.3-receiver.txt` | Source and module checks of the 7.0 and 7.3 receivers |
+| `tools/pcap.py` | Minimal pcap reader and IPv4/TCP parser used by the other tools |
+| `tools/hole.py` | Matches a sender and a receiver capture: holes, loss vs reordering, trimmed packets, trigger table |
+| `tools/bad.py` | Trim rate of multi-segment receiver packets by feature of the preceding sender segment |
+| `tools/excerpt.py` | Writes small sender/receiver pcaps around the first n holes |
 
 ## Summary
 
@@ -60,6 +93,7 @@ receiver in the same session does.
 | Ubuntu linux-gcp-7.0 7.0.0-1021.23~24.04.1 | on by default | no | yes | measured (this report); source: the package's diff.gz applied to mainline v7.0 leaves `gve_rx_complete_rsc()` without `gso_segs`; changelog has e637c244b954 and 3c398063ef01, not ea4c1176871f or bda3c8381653 |
 | Ubuntu linux-gcp-7.0 7.0.0-1017, -1018 and -1019 (the changelog has no -1020) | on by default (changelog: the two patches first shipped in 7.0.0-1017.19~24.04.1; issue #103 shows `rx-gro-hw` on with 7.0.0-1017-gcp) | no (the fix is absent even in 7.0.0-1021) | expected, not tested | changelog, issue #103 |
 | Ubuntu 7.0.0-1014-gcp | `rx-gro-hw: off [fixed]` (issue #103) | no | not expected (inferred: no hardware aggregates) | issue #103 |
+| Other Ubuntu kernels on the 7.0.0-41.41 base (for example 26.04's linux-gcp) | carries e637c244b954 and 3c398063ef01 in the shared base | not checked | not checked | changelog of the shared base |
 | Stable 6.18.55 to 6.18.68 | on by default (e637c244b954 and 3c398063ef01 backported in 6.18.55) | no | expected, not tested | source only |
 | Stable 6.18.69 | on | yes (bda3c8381653 form) | not expected | source only |
 | Mainline v7.0, linux-7.0.y up to 7.0.14 (end of life) | none; LRO advertised, off by default | no | not by default; LRO switched on by hand not examined | source |
@@ -127,6 +161,49 @@ sender's ACK number changes inside its runs of segments.
 
 To see the discard on the receiver during the load: `sudo bpftrace trim.bt`
 (Ctrl-C after the load to print). `repro/README.md` has the details.
+
+## Analysing your own captures
+
+The tools need Python 3 (standard library only), IPv4, and pcap files (tcpdump's default
+format, not pcapng). `bad.py` and `excerpt.py` assume a 1,408-byte MSS (MTU 1460 with TCP
+timestamps). Headers suffice, so capture with a small snap length. During a run:
+
+    # sender (all outgoing packets; TSO/GSO off so that the capture shows wire segments)
+    sudo tcpdump -i "$IF" -Q out -s 100 -B 1048576 -w snd.pcap
+    # receiver
+    sudo tcpdump -i "$IF" -Q in -s 100 -B 1048576 -w rcv.pcap tcp port 7000
+
+Start both captures before the load and stop them (Ctrl-C) after it. A 2-second run at
+about 4 GB writes about 300 MB on the sender and 20 to 100 MB on the receiver; tcpdump's
+"dropped by kernel" must be 0. Copy `snd.pcap` to the receiver (or both to one machine),
+then, from the repository root, with both pcaps there (the reproduction leaves you in
+`repro/`):
+
+    python3 -I tools/hole.py snd.pcap rcv.pcap 7000 [examples]
+    python3 -I tools/bad.py snd.pcap rcv.pcap 7000
+    python3 -I tools/excerpt.py snd.pcap rcv.pcap 7000 out [n]
+
+`hole.py` needed 3 GB of memory and 27 s for a 2-second run. How to read its output
+(`== totals`, run m1):
+
+    holes 99
+    LOSS_holes 98                              <- gaps filled by a retransmission
+    REORDER_holes 1                            <- gaps filled by the late original
+    rcv_len_mismatch(skb!=ip_tot_len) 114      <- packets longer than their IPv4 length
+    rcv_trimmed_followed_by_hole 98            <- loss holes directly after such a packet
+    before_is_trimmed_aggregate_covering_hole 98   <- the excess covers the hole exactly
+
+On an unaffected receiver `rcv_len_mismatch` and `LOSS_holes` are 0; up to 4 reordering
+holes per run occur with and without hardware GRO. The trigger table that follows counts,
+for consecutive sender segments, which header fields changed and the sender-side gap, and
+whether a hole starts right after. Then come `[examples]` holes in full (default 3), in
+the format of `evidence/holes-in-full.txt`.
+
+`bad.py` ends with `feature value: good bad bad-rate` lines; `prev_psh P` against
+`prev_psh -` is the PSH effect (m1: 0 of 66,608 against 114 of 593).
+
+`excerpt.py` writes `out-<k>-snd.pcap` and `out-<k>-rcv.pcap` for the first n holes that
+follow a trimmed packet: both directions of that connection within 20 segments of the hole.
 
 ## Expected and observed
 
@@ -295,8 +372,9 @@ held single segment is there for the next aggregate to merge into.
 
 ## Mechanism
 
-From source, mainline v7.0 files; the functions in net/ named here are
-identical in v7.0 and v7.3.
+From source, mainline v7.0 files; the functions in net/ named here are the
+same in v7.0 and v7.3 on this path (`tcp_gro_receive()` and `skb_gro_receive()`
+differ only in fraglist, zero-copy and shared-fragment handling).
 
 1. `gve_rx_complete_rsc()` (drivers/net/ethernet/google/gve/gve_rx_dqo.c)
    sets `gso_type` and `gso_size = rsc_seg_len` of a hardware-coalesced skb
@@ -325,7 +403,9 @@ identical in v7.0 and v7.3.
    its total length (`IPSTATS_MIB_INTRUNCATEDPKTS`); a longer one is trimmed
    with `pskb_trim_rcsum()`. No MIB counter and no drop reason; for page
    fragments `___pskb_trim()` (net/core/skbuff.c) only releases the pages, so
-   no `kfree_skb` event either.
+   no `kfree_skb` event either; if the skb has a `frag_list`, `___pskb_trim()`
+   frees the tail skbs through `kfree_skb_list()`, which does emit `kfree_skb`
+   events (reason unspecified).
 
 Other orders do not trim: an aggregate with `gso_segs` 0 that finds no packet
 to merge into is completed at once (step 4) and is never held; a held packet
@@ -362,6 +442,9 @@ ea4c1176871f, which is not marked as a fix. No public statement of this path
 was found (GitHub issues of that repository, the netdev threads of both
 series, Launchpad; the lore full-text search could not be run).
 
+`ip_rcv_core()` runs before the routing decision, so by source the trim can
+also hit a forwarding VM; whether part of #103 is this path is not known.
+
 ## Ruled out
 
 - The network and the sender: capture and tx counters agree.
@@ -379,6 +462,21 @@ series, Launchpad; the lore full-text search could not be run).
 ## Workaround
 
 On the receiver: `ethtool -K <if> rx-gro-hw off`.
+
+On a running interface the driver re-creates its queues to apply this
+(`gve_set_features()` calls `gve_adjust_config()`, v7.1 source), so expect a
+short interruption of traffic: in a test with pings every 10 ms, replies
+stopped for 88 ms when switching off and 77 ms when switching on.
+
+To check whether an installed or offered kernel carries the fix (the full
+changelog belongs to the `linux-modules-*` package, built from the
+`linux-gcp-7.0` source; tested on 7.0.0-1021-gcp: the package exists, the
+command needs no input and prints nothing there):
+
+    apt-get changelog "linux-modules-$(uname -r)" | grep -E 'gve: fix (SW coalescing when hw-GRO is used|checksum state and gso_segs of HW-GRO packets)'
+    apt list --upgradable 2>/dev/null | grep -E '^linux-modules-.*-gcp'    # then the same check with that version
+
+A line of output means ea4c1176871f is in.
 
 A sender can avoid most of it by setting PSH on the last segment of every
 burst: in these runs 1 of 240,296 multi-segment packets that followed a PSH

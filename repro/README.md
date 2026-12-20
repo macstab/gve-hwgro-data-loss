@@ -9,60 +9,118 @@ Two plain-socket C programs. No dependencies. Linux kernel TCP on both ends.
   ACK number changes in the middle of its runs.
 - `trim.bt` (optional, bpftrace) shows on the receiver what the kernel trims away.
 
-## Build
+## Time and cost
 
-    sudo apt-get install -y gcc    # not on the Ubuntu cloud image; bpftrace is there
-    gcc -O2 -Wall -o rsc_send rsc_send.c
-    gcc -O2 -Wall -o rsc_recv rsc_recv.c
+Two c3-standard-8 VMs for about 15 minutes by hand (the scripted clean-room check had them
+for 4 minutes). The load itself runs 2 seconds per run.
 
-## Run
+## 1. Create two VMs
 
-Use two VMs with gVNIC on the DQO queue format (for example c3-standard-8 or c4-standard-8, image
-ubuntu-2404-noble-amd64-v20261217, kernel 7.0.0-1021-gcp). Leave the receiver at its defaults
-(`rx-gro-hw: on`, `generic-receive-offload: on`).
-
-For example:
+Any zone with c3 (or c4) machines. The image is pinned so that the kernel is
+7.0.0-1021-gcp; if it has been retired, use `--image-family ubuntu-2404-lts-amd64` and check
+`uname -r` (a newer kernel may already carry the fix).
 
     gcloud compute instances create snd rcv --zone europe-west4-a \
         --machine-type c3-standard-8 --image-project ubuntu-os-cloud \
         --image ubuntu-2404-noble-amd64-v20261217 \
         --network-interface=nic-type=GVNIC
 
-The receiver must reach TCP port 7000 on the sender's internal address (the
-default VPC's `default-allow-internal` rule allows it).
+The receiver must reach TCP port 7000 on the sender's internal address. The `default`
+network's `default-allow-internal` rule allows it. Without a `default` network, add
+`network=<net>,subnet=<subnet>` to `--network-interface` and `--tags rsc` to the command,
+then:
 
-    # sender: start it first and wait for "listening on 7000"; it serves until Ctrl-C
-    # (TSO/GSO off is optional: then a capture on the sender shows every wire segment)
-    sudo ethtool -K ens3 tso off gso off
-    nstat -n; ./rsc_send 7000 2
+    gcloud compute firewall-rules create rsc-7000 --network <net> \
+        --allow tcp:7000 --source-tags rsc --target-tags rsc
 
-    # receiver, with the sender's internal address
-    nstat -n; ./rsc_recv <sender-ip> 7000 4 50
+Log in with `gcloud compute ssh snd --zone europe-west4-a` (and `rcv`).
 
-    # sender, after the receiver has exited: Ctrl-C rsc_send, then
+## 2. Build, on both VMs
+
+    sudo apt-get update -qq && sudo apt-get install -y gcc git   # gcc is not on the image; git and bpftrace are
+    git clone https://github.com/macstab/gve-hwgro-data-loss && cd gve-hwgro-data-loss/repro
+    gcc -O2 -Wall -o rsc_send rsc_send.c
+    gcc -O2 -Wall -o rsc_recv rsc_recv.c
+    IF=$(ip route show default | awk '{print $5; exit}')         # ens3 on c3
+    uname -r                                                     # 7.0.0-1021-gcp
+    ethtool -k "$IF" | grep -E 'rx-gro-hw|generic-receive'       # both: on
+
+## 3. Run
+
+Sender (note its address with `hostname -I`; start it first):
+
+    sudo ethtool -K "$IF" tso off gso off    # as in the published runs; lets a sender capture show every wire segment
+    nstat -n; ./rsc_send 7000 2              # prints "listening on 7000"; serves until Ctrl-C
+
+Receiver:
+
+    nstat -n; ./rsc_recv <sender-internal-ip> 7000 4 50
+    nstat | grep -E 'InDiscards|InTruncated|InHdrErrors|BacklogDrop'   # usually no output (one of 22 validation runs showed TCPBacklogDrop 17)
+
+Sender, after the receiver has exited: Ctrl-C `rsc_send`, then
+
     nstat | grep -E 'TcpRetransSegs|TCPDSACKRecvSegs'
 
-Each connection prints `sent <bytes> recv <bytes>` on the sender and `recv <bytes> req <n> bad <bytes>` on the
-receiver, in any order. The data always arrives complete (`bad 0`, same byte counts), because TCP retransmits what
-was lost.
+For the next run, start `rsc_send` again and repeat. Arguments: `rsc_send <port> <seconds>
+[chunk_bytes]`, `rsc_recv <sender_ip> <port> <connections> <request_interval_us>`.
 
-On the affected setup, the sender shows hundreds of `TcpRetransSegs` per 2-second run that are not
-spurious: `TcpRetransSegs` less `TCPDSACKRecvSegs` (the latter is usually a
-handful, and was 213 in one run). The receiver's rx drop counters stay 0: `ethtool -S`,
-`/proc/net/softnet_stat`, and the nstat drop and truncation counters; the kernel trims the data
-without counting it.
+## 4. What the output means
 
-To see where the data goes, run `sudo bpftrace trim.bt` on the receiver in a second shell: start it
-before the load and press Ctrl-C after it to print the maps. The probes load the receiver; with them
-running `TCPBacklogDrop` can be non-zero. When the bug occurs:
+Sample from the clean-room run d1 (affected kernel, defaults):
 
-- `@hwgro_segs` shows only key 0: the driver leaves `gso_segs` unset on hardware-coalesced packets.
-- `@trim_bytes` shows ip_rcv_core cutting kilobytes off skbs.
+    receiver:  recv 1113324801 req 39947 bad 0      (one line per connection)
+    sender:    sent 1113324801 recv 1278304         (one line per connection, any order)
+               TcpRetransSegs                  305
+               TcpExtTCPDSACKRecvSegs          2
 
-Control: `sudo ethtool -K ens3 rx-gro-hw off` on the receiver brings the non-spurious retransmissions
-to 0 or a few. With `sudo ethtool -K ens3 gro off` and `rx-gro-hw` left on, no packet is trimmed, but
-the receiver counts TCP backlog drops of its own and the sender still retransmits (440 and 77
+- `bad 0` on every receiver line and each `recv` byte count equal to a `sent` count: the
+  data arrived complete. It always does; TCP retransmits what was lost.
+- Non-spurious retransmissions = `TcpRetransSegs` less `TCPDSACKRecvSegs` (an approximation:
+  D-SACK reports duplicates the receiver got, i.e. retransmissions that were not needed).
+  Affected: `TcpRetransSegs` from about a hundred to over a thousand, `TCPDSACKRecvSegs`
+  from a few to a few hundred, leaving tens to hundreds of non-spurious retransmissions per
+  2-second run (clean room: 305/2, 279/3, 825/213; validation run: 175/102, 103/19, 223/2).
+  With `rx-gro-hw off`: 0 or a few (clean room: 6 retransmitted, 5 of them spurious).
+- The count varies between runs; do two or three.
+- The receiver's drop counters stay 0: `ethtool -S`, `/proc/net/softnet_stat`, and the
+  nstat IP drop and truncation counters. The kernel trims the data without counting it.
+
+## 5. See the trim (optional)
+
+On the receiver, in a second shell, before the load:
+
+    cd gve-hwgro-data-loss/repro && sudo bpftrace trim.bt   # wait for "Attaching 2 probes..."
+
+Run the load, then Ctrl-C bpftrace; it prints its maps only then. Sample (clean-room b1):
+
+    @hwgro_segs[0]: 60138                 <- every hardware-merged packet has gso_segs 0
+    @trim_bytes:
+    [1K, 2K)              23 |@@@@...|
+    ...
+    [32K, 64K)             2 |@@@@   |    <- 36 trims of 1 KB to 64 KB
+    @trim_stack[
+        ___pskb_trim+1
+        ip_rcv_core+829                   <- the caller: IP input trims to the IPv4 total length
+        ...
+
+On a kernel with the fix, `@hwgro_segs` shows keys from 1 to about 46 and `@trim_stack`
+does not appear. The probes load the receiver (`TCPBacklogDrop` 65 in the clean-room run
+with them attached, 0 in the validation run), so do not compare retransmission counts of
+traced runs with others.
+
+## 6. Control
+
+    sudo ethtool -K "$IF" rx-gro-hw off      # on the receiver; run again
+    sudo ethtool -K "$IF" rx-gro-hw on       # afterwards
+
+With `sudo ethtool -K "$IF" gro off` and `rx-gro-hw` left on, no packet is trimmed, but the
+receiver counts TCP backlog drops of its own and the sender still retransmits (440 and 77
 non-spurious in two runs); that setting is no clean control.
+
+## 7. Clean up
+
+    gcloud compute instances delete snd rcv --zone europe-west4-a --quiet
+    gcloud compute firewall-rules delete rsc-7000 --quiet    # only if you created it
 
 Affected kernels: Ubuntu linux-gcp-7.0 (7.0.0-1021-gcp measured; 7.0.0-1017, -1018 and -1019 by changelog).
 Mainline v7.0 has no hardware GRO by default and does not show this. See the top-level README.
