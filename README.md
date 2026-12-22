@@ -53,6 +53,7 @@
 | `repro/README.md` | Step-by-step reproduction, expected output, cleanup |
 | `evidence/trace-7.0-first-session.txt` | bpftrace output of run b1 (153,860 packets with `gso_segs` 0, 4,160 trims) |
 | `evidence/holes-in-full.txt` | Three loss holes: sender and receiver packets around each |
+| `evidence/pcap/` | Paired sender and receiver pcap excerpts of five holes from one run, with text renderings |
 | `evidence/source-7.0-receiver.txt`, `evidence/source-7.3-receiver.txt` | Source and module checks of the 7.0 and 7.3 receivers |
 | `tools/pcap.py` | Minimal pcap reader and IPv4/TCP parser used by the other tools |
 | `tools/hole.py` | Matches a sender and a receiver capture: holes, loss vs reordering, trimmed packets, trigger table |
@@ -342,7 +343,9 @@ capture drops are 0.
 **The receiver had the bytes and cut them off.** In the receiver's capture
 every loss hole directly follows a packet whose real length exceeds the length
 its IPv4 header states (for example 25396 bytes against 1460), and the excess
-covers the hole exactly. All 98 loss holes of run m1 have this form (its 99th
+covers the hole exactly. Paired sender and receiver excerpts of five such holes
+from a later run (2026-12-22, all 115 of its loss holes of this form) are in
+`evidence/pcap/`. All 98 loss holes of run m1 have this form (its 99th
 hole is reordering; such reordering holes, up to 4 per run, occur with
 `rx-gro-hw` on and off and follow no such packet). bpftrace on the receiver
 (`evidence/trace-7.0-first-session.txt`, run b1):

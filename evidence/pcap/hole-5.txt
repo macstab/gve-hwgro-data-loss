@@ -1,0 +1,151 @@
+Hole 5: connection 10.164.0.16.7000 > 10.164.0.10.55588, run of 2026-12-22
+Missing at the receiver: seq 1901723599 to 1901725007, 1408 bytes, 1 segment
+Sender: sent once as IP ID 41303, retransmitted as IP ID 41350
+Receiver: IP ID 41302 (seq 1901722191, 1408 bytes by its IPv4 header) is 2868 bytes long against an IPv4 total length of 1460;
+  the 1408 bytes beyond the IPv4 length are the missing bytes; the next data packet is IP ID 41304 at seq 1901725007
+Receiver's first ACK at or past the hole's start: IP ID 34222, ack 1901723599, SACK 1901725007-1901730639
+
+Made with: TZ=UTC tcpdump -nn -S -v -r hole-5-snd.pcap, then the same for hole-5-rcv.pcap;
+the line marked ^^ is added. Outgoing packets captured on their own host show "cksum ... (incorrect"
+because the card fills in the checksum (offload).
+
+== sender capture (outgoing packets of this connection)
+09:22:57.458627 IP (tos 0x0, ttl 64, id 41240, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901696719:1901698127, ack 1197416313, win 64, options [nop,nop,TS val 683763467 ecr 696161467], length 1408
+09:22:57.458628 IP (tos 0x0, ttl 64, id 41241, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901698127:1901699535, ack 1197416313, win 64, options [nop,nop,TS val 683763467 ecr 696161467], length 1408
+09:22:57.458628 IP (tos 0x0, ttl 64, id 41242, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901699535:1901700943, ack 1197416313, win 64, options [nop,nop,TS val 683763467 ecr 696161467], length 1408
+09:22:57.458628 IP (tos 0x0, ttl 64, id 41243, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901700943:1901702351, ack 1197416313, win 64, options [nop,nop,TS val 683763467 ecr 696161467], length 1408
+09:22:57.458628 IP (tos 0x0, ttl 64, id 41244, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901702351:1901703759, ack 1197416313, win 64, options [nop,nop,TS val 683763467 ecr 696161467], length 1408
+09:22:57.458629 IP (tos 0x0, ttl 64, id 41245, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901703759:1901705167, ack 1197416313, win 64, options [nop,nop,TS val 683763467 ecr 696161467], length 1408
+09:22:57.458629 IP (tos 0x0, ttl 64, id 41246, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901705167:1901706575, ack 1197416313, win 64, options [nop,nop,TS val 683763467 ecr 696161467], length 1408
+09:22:57.458629 IP (tos 0x0, ttl 64, id 41247, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901706575:1901707983, ack 1197416313, win 64, options [nop,nop,TS val 683763467 ecr 696161467], length 1408
+09:22:57.458630 IP (tos 0x0, ttl 64, id 41248, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901707983:1901709391, ack 1197416313, win 64, options [nop,nop,TS val 683763467 ecr 696161467], length 1408
+09:22:57.458630 IP (tos 0x0, ttl 64, id 41249, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901709391:1901710799, ack 1197416313, win 64, options [nop,nop,TS val 683763467 ecr 696161467], length 1408
+09:22:57.458630 IP (tos 0x0, ttl 64, id 41250, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901710799:1901712207, ack 1197416313, win 64, options [nop,nop,TS val 683763467 ecr 696161467], length 1408
+09:22:57.458630 IP (tos 0x0, ttl 64, id 41251, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [P.], seq 1901712207:1901713615, ack 1197416313, win 64, options [nop,nop,TS val 683763467 ecr 696161467], length 1408
+09:22:57.458647 IP (tos 0x0, ttl 64, id 41252, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901713615:1901715023, ack 1197416345, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.458651 IP (tos 0x0, ttl 64, id 41253, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901715023:1901716431, ack 1197416345, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.458652 IP (tos 0x0, ttl 64, id 41254, offset 0, flags [DF], proto TCP (6), length 180)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [P.], seq 1901716431:1901716559, ack 1197416345, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 128
+09:22:57.458663 IP (tos 0x0, ttl 64, id 41255, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901716559:1901717967, ack 1197416345, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.458712 IP (tos 0x0, ttl 64, id 41299, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901717967:1901719375, ack 1197416377, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.458713 IP (tos 0x0, ttl 64, id 41300, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [P.], seq 1901719375:1901720783, ack 1197416377, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.458723 IP (tos 0x0, ttl 64, id 41301, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901720783:1901722191, ack 1197416377, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.458729 IP (tos 0x0, ttl 64, id 41302, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901722191:1901723599, ack 1197416409, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.458729 IP (tos 0x0, ttl 64, id 41303, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901723599:1901725007, ack 1197416409, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.458730 IP (tos 0x0, ttl 64, id 41304, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [P.], seq 1901725007:1901726415, ack 1197416409, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.458765 IP (tos 0x0, ttl 64, id 41305, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901726415:1901727823, ack 1197416409, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.458765 IP (tos 0x0, ttl 64, id 41306, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901727823:1901729231, ack 1197416409, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.458766 IP (tos 0x0, ttl 64, id 41307, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [P.], seq 1901729231:1901730639, ack 1197416409, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.458994 IP (tos 0x0, ttl 64, id 41350, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901723599:1901725007, ack 1197416569, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.458997 IP (tos 0x0, ttl 64, id 41351, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901730639:1901732047, ack 1197416569, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.458998 IP (tos 0x0, ttl 64, id 41352, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [P.], seq 1901732047:1901733455, ack 1197416569, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.459001 IP (tos 0x0, ttl 64, id 41353, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901733455:1901734863, ack 1197416569, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.459002 IP (tos 0x0, ttl 64, id 41354, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [P.], seq 1901734863:1901736271, ack 1197416569, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.459025 IP (tos 0x0, ttl 64, id 41355, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901736271:1901737679, ack 1197416601, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.459026 IP (tos 0x0, ttl 64, id 41356, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901737679:1901739087, ack 1197416601, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.459026 IP (tos 0x0, ttl 64, id 41357, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901739087:1901740495, ack 1197416601, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.459027 IP (tos 0x0, ttl 64, id 41358, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901740495:1901741903, ack 1197416601, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.459027 IP (tos 0x0, ttl 64, id 41359, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901741903:1901743311, ack 1197416601, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.459028 IP (tos 0x0, ttl 64, id 41360, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901743311:1901744719, ack 1197416601, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.459029 IP (tos 0x0, ttl 64, id 41361, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901744719:1901746127, ack 1197416601, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.459029 IP (tos 0x0, ttl 64, id 41362, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [P.], seq 1901746127:1901747535, ack 1197416601, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.459032 IP (tos 0x0, ttl 64, id 41363, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901747535:1901748943, ack 1197416601, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.459032 IP (tos 0x0, ttl 64, id 41364, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901748943:1901750351, ack 1197416601, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.459033 IP (tos 0x0, ttl 64, id 41365, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [P.], seq 1901750351:1901751759, ack 1197416601, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.459048 IP (tos 0x0, ttl 64, id 41366, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901751759:1901753167, ack 1197416601, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+
+== receiver capture (both directions of this connection)
+09:22:57.458572 IP (tos 0x0, ttl 64, id 41251, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [P.], seq 1901712207:1901713615, ack 1197416313, win 64, options [nop,nop,TS val 683763467 ecr 696161467], length 1408
+09:22:57.458588 IP (tos 0x0, ttl 64, id 41252, offset 0, flags [DF], proto TCP (6), length 2868)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901713615:1901716431, ack 1197416345, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 2816
+09:22:57.458588 IP (tos 0x0, ttl 64, id 41254, offset 0, flags [DF], proto TCP (6), length 180)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [P.], seq 1901716431:1901716559, ack 1197416345, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 128
+09:22:57.458648 IP (tos 0x0, ttl 64, id 41255, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901716559:1901717967, ack 1197416345, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.458671 IP (tos 0x0, ttl 64, id 41299, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901717967:1901719375, ack 1197416377, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.458671 IP (tos 0x0, ttl 64, id 41300, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [P.], seq 1901719375:1901720783, ack 1197416377, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.458671 IP (tos 0x0, ttl 64, id 41301, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901720783:1901722191, ack 1197416377, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.458671 IP (tos 0x0, ttl 64, id 41302, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901722191:1901723599, ack 1197416409, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+    ^^ length on the receiver 2868 bytes (2882-byte frame less 14 bytes Ethernet), IPv4 total length 1460: 1408 bytes past the IPv4 length = seq 1901723599 to 1901725007, the hole
+09:22:57.458671 IP (tos 0x0, ttl 64, id 41304, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [P.], seq 1901725007:1901726415, ack 1197416409, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.458701 IP (tos 0x0, ttl 64, id 41305, offset 0, flags [DF], proto TCP (6), length 2868)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901726415:1901729231, ack 1197416409, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 2816
+09:22:57.458701 IP (tos 0x0, ttl 64, id 41307, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [P.], seq 1901729231:1901730639, ack 1197416409, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.458915 IP (tos 0x0, ttl 64, id 34222, offset 0, flags [DF], proto TCP (6), length 64)
+    10.164.0.10.55588 > 10.164.0.16.7000: Flags [.], cksum 0x1594 (incorrect -> 0x09b9), ack 1901723599, win 659, options [nop,nop,TS val 696161467 ecr 683763468,nop,nop,sack 1 {1901725007:1901730639}], length 0
+09:22:57.458934 IP (tos 0x0, ttl 64, id 41350, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901723599:1901725007, ack 1197416569, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.458934 IP (tos 0x0, ttl 64, id 41351, offset 0, flags [DF], proto TCP (6), length 2868)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [P.], seq 1901730639:1901733455, ack 1197416569, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 2816
+09:22:57.458934 IP (tos 0x0, ttl 64, id 41353, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901733455:1901734863, ack 1197416569, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.458934 IP (tos 0x0, ttl 64, id 41354, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [P.], seq 1901734863:1901736271, ack 1197416569, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.458939 IP (tos 0x0, ttl 64, id 34223, offset 0, flags [DF], proto TCP (6), length 52)
+    10.164.0.10.55588 > 10.164.0.16.7000: Flags [.], cksum 0x1588 (incorrect -> 0x274a), ack 1901730639, win 748, options [nop,nop,TS val 696161467 ecr 683763468], length 0
+09:22:57.458945 IP (tos 0x0, ttl 64, id 34224, offset 0, flags [DF], proto TCP (6), length 52)
+    10.164.0.10.55588 > 10.164.0.16.7000: Flags [.], cksum 0x1588 (incorrect -> 0x1142), ack 1901736271, win 756, options [nop,nop,TS val 696161467 ecr 683763468], length 0
+09:22:57.458962 IP (tos 0x0, ttl 64, id 34225, offset 0, flags [DF], proto TCP (6), length 84)
+    10.164.0.10.55588 > 10.164.0.16.7000: Flags [P.], cksum 0x15a8 (incorrect -> 0xe9f2), seq 1197416601:1197416633, ack 1901736271, win 756, options [nop,nop,TS val 696161467 ecr 683763468], length 32
+09:22:57.458963 IP (tos 0x0, ttl 64, id 41355, offset 0, flags [DF], proto TCP (6), length 9908)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901736271:1901746127, ack 1197416601, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 9856
+09:22:57.458963 IP (tos 0x0, ttl 64, id 41362, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [P.], seq 1901746127:1901747535, ack 1197416601, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.458969 IP (tos 0x0, ttl 64, id 34226, offset 0, flags [DF], proto TCP (6), length 52)
+    10.164.0.10.55588 > 10.164.0.16.7000: Flags [.], cksum 0x1588 (incorrect -> 0xe521), ack 1901747535, win 756, options [nop,nop,TS val 696161467 ecr 683763468], length 0
+09:22:57.458974 IP (tos 0x0, ttl 64, id 41363, offset 0, flags [DF], proto TCP (6), length 2868)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901747535:1901750351, ack 1197416601, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 2816
+09:22:57.458974 IP (tos 0x0, ttl 64, id 41365, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [P.], seq 1901750351:1901751759, ack 1197416601, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
+09:22:57.458977 IP (tos 0x0, ttl 64, id 34227, offset 0, flags [DF], proto TCP (6), length 52)
+    10.164.0.10.55588 > 10.164.0.16.7000: Flags [.], cksum 0x1588 (incorrect -> 0xda21), ack 1901750351, win 756, options [nop,nop,TS val 696161467 ecr 683763468], length 0
+09:22:57.458987 IP (tos 0x0, ttl 64, id 41366, offset 0, flags [DF], proto TCP (6), length 1460)
+    10.164.0.16.7000 > 10.164.0.10.55588: Flags [.], seq 1901751759:1901753167, ack 1197416601, win 64, options [nop,nop,TS val 683763468 ecr 696161467], length 1408
